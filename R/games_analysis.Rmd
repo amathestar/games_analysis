@@ -1,0 +1,250 @@
+---
+title: "game_analysis"
+author: "Ama"
+date: "2025-09-02"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(fig.path = "games_analysis_files/")
+```
+
+## Importing the required libraries
+```{r echo=FALSE, warning=TRUE}
+library(janitor) # contains functions to clean data
+library(zoo) # for working with time series data
+library(datasauRus)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(ggmap)
+```
+
+
+## Loading the games csv data into R
+```{r echo=FALSE}
+#dir.create("games_analysis_files", recursive = TRUE)
+print(getwd())
+games_data <-  readr::read_csv("data/games.csv")#reading the csv file into a dataframe 
+
+
+```
+
+## Exploring the data
+
+##1.  Viewing the structure and datasets of data
+```{r}
+glimpse(games_data)
+head(games_data)
+summary(games_data) #mean sales is 2.832,  the lease is 1 and Max is 33 (million)
+names(games_data)
+str(games_data)
+
+
+```
+The release dates are characters. It needs to be converted to date format.
+
+## 2. Formating data types and names
+```{r}
+
+games_data <- clean_names(games_data) #cleans the column names
+
+games_data$release <- as.yearmon(games_data$release, "%b-%y") #convertts release to date format
+
+str(games_data)
+
+```
+
+
+## 3. Viewing unique values for the various variables in the dataset
+```{r}
+print("Names Variable")
+unique(games_data$name)
+print("Series Variable")
+unique(games_data$series)
+print("Genre Variable")
+unique(games_data$genre)
+print("Developer Variable")
+unique(games_data$developer)
+print("Publisher Variable")
+unique(games_data$publisher)
+
+length(unique(games_data$publisher))
+```
+
+
+## 3. Visualizing the distribution of attributes in the dataset
+```{r}
+
+hist(games_data$sales)
+
+games_data %>% rename("sales(millions)"=sales)
+```
+
+
+## 4. Checking for missing values
+```{r pressure, echo=FALSE}
+#Checking for missing values
+
+visdat::vis_miss(games_data) ## Visualising the missing values in the dataset
+```
+The Series variables have missing values. This is because some games are not part of a series.
+
+
+## 5. Removing all missing values from the data set
+```{r}
+
+games_data <- games_data %>% drop_na()
+
+str(games_data)
+
+View(games_data)
+```
+
+
+## 6. Answer the following questions:
+### a. Which genre is the most popular ?
+```{r}
+
+genre_popularity<-games_data %>% 
+  group_by(genre) %>% 
+  summarise(count = n()) %>% 
+  arrange(desc(count))
+
+head(genre_popularity) #the first few
+```
+
+
+### b. Visualise the Top 5 genre in a bar plot
+```{r}
+
+top_genre <- head(genre_popularity, 5) 
+
+top_genre %>% 
+  ggplot(aes(x = genre, y = count, fill=genre)) + 
+  geom_bar(stat = "identity") +   # Add stat="identity" because you have count data
+  coord_flip()+
+  theme_minimal() +                # Optional: Clean theme for better readability
+  labs(title = "Top Genres by Popularity", x = "Genre", y = "Count")
+```
+The top 5 genre are Real-time strategy, First-person shooter, Action role-playing, Role-playing game and MMORPG
+
+
+### c. Which publisher published most of the games ?
+```{r}
+
+publisher_popularity<-games_data %>% 
+  group_by(publisher) %>% 
+  summarise(count = n()) %>% 
+  arrange(desc(count))
+
+publisher_popularity
+```
+The publisher with the most games is Electronic Arts with 19 counts followed by Bizzard Entertainment
+
+
+### d. Visualise the Top 10 genre in a bar plot
+```{r}
+
+top_publisher <- head(publisher_popularity, 10)  
+
+publisher_data_chart <- publisher_popularity %>% 
+  mutate(publisher_popularity_grp = ifelse(publisher %in% pull(top_publisher, publisher), publisher, "Other"))
+
+
+head(publisher_popularity)
+head(publisher_data_chart)
+
+publisher_data_chart %>%   
+  ggplot(aes(x = publisher_popularity_grp, y = count, fill=publisher_popularity_grp)) +    
+  geom_bar(stat = "identity") +   # Add stat="identity" because you have count data
+  coord_flip()+   
+  theme_minimal() +                # Optional: Clean theme for better readability
+  labs(title = "Top Genres by Popularity", x = "Genre", y = "Count")
+```
+The top 5 publishers are Electronic Arts, Bizzard Entertainment, Activision, GT Interative, Capcom. There are 69 unique publishers hence Other represents 64 publishers
+
+
+### e.To visualize the top 5 of publishers in percentage. Show by pie chart
+```{r}
+
+top_publisher_five <- head(publisher_popularity, 5)  
+
+top_publisher_five %>%
+  mutate(percentage = count / sum(count) * 100,
+         label = paste0(publisher, " (", round(percentage, 1), "%)")) %>%
+  ggplot(aes(x = "", y = percentage, fill = publisher)) +
+  geom_bar(width = 1, stat = "identity") +
+  coord_polar("y", start = 0) +
+  theme_void() +
+  geom_text(aes(label = label), position = position_stack(vjust = 0.5)) +
+  labs(title = "Publisher Popularity Distribution")
+
+
+```
+
+
+
+
+##7.a Which developer developed most of the games ?
+```{r}
+developer_popularity <- games_data %>% 
+  group_by(developer) %>% 
+  summarise(count = n()) %>% 
+  arrange(desc(count))
+
+tail(developer_popularity) #last few lines
+```
+The developer with the most games is Bizzard Entertainment with 8 counts followed by Maxis
+
+### b. Visualise the Top 5 developer in a bar plot
+```{r}
+top_developer <- developer_popularity %>%  select(developer,count) %>% filter(count >= 3)
+
+top_developer %>% 
+  ggplot(aes(x = developer, y = count, fill=developer)) + 
+  geom_bar(stat = "identity") +   # Add stat="identity" because you have count data
+  coord_flip()+
+  theme_minimal() +                # Optional: Clean theme for better readability
+  labs(title = "Top Developers by Popularity", x = "Developer", y = "Count")
+
+```
+The Blizzard Entertainment is the top developer followed by Maxis, id Software, Ensemble Studios and Capcom
+
+##8.Which series is the most popular ?
+```{r}
+games_data %>% 
+  group_by(series) %>% 
+  summarise(count = n()) %>% 
+  arrange(desc(count)) %>%
+  head(11)
+```
+The most popular series is Command & Conquer with 5 counts followed by Command & Conquer
+
+##9.Retrieve the the number of games released by year
+```{r}
+games_by_date<-games_data %>% 
+  mutate(year = as.numeric(format(release, "%Y"))) %>%
+  group_by(year) %>%
+  summarise(games_released = n()) %>% 
+  arrange(desc(games_released))
+
+head(games_by_date)
+  
+```
+
+##10.Visualise by year the number of games released
+```{r}
+  games_by_date %>%
+  ggplot(aes(x = year, y = games_released)) +
+  geom_col(fill = "blue") +
+  labs(title = "Number of Games Released by Year",
+       x = "Year",
+       y = "Number of Games Released") +
+  theme_minimal()
+ 
+```
+The year with the most games released is 2004 with 11 games released followed by 2001 with 9 and 1998,1999 with 8 games each
